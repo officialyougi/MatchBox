@@ -1,0 +1,3 @@
+import { h, Fragment } from "preact";
+/** The mark and the name, side by side. It takes its main colour from the text around it. */
+export const Logo = () => <><svg class="mark" viewBox="14 0 172 200" aria-hidden="true"><path d="M42 178V74L100 138L158 90V178" fill="none" stroke="currentColor" stroke-width="25" stroke-linejoin="miter"/><ellipse cx="42" cy="58" rx="21" ry="27" fill="#e4321b"/><path d="M158 6c6 20 32 30 32 57a32 32 0 0 1-64 0c0-15 9-21 13-32 7 3 9 8 10 13 6-11 10-23 9-38z" fill="#e4321b"/><path d="M158 48c4 9 14 14 14 25a14 14 0 0 1-28 0c0-10 11-14 14-25z" fill="#ffd23d"/></svg>Matchbox</>;

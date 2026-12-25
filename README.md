@@ -1,3 +1,5 @@
+![MatchBox](app/brand/share.png)
+
 # Matchbox
 
 A wallet you use once. Strike a match, get a fresh wallet with a little money in it, use it on any crypto site, then burn it. If the site is a scam, it can only reach what's in the match.

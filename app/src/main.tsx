@@ -1,3 +1,4 @@
+import { Logo } from "./logo";
 import { h, render, Fragment } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Box, BoxError, SIZES, type Match } from "./box";
@@ -36,7 +37,7 @@ function Inside({ leave, open }: { leave: () => void; open: () => void }) {
   const burn = () => { if (!burning) setBurning(true); };
   const burnt = () => act(() => { setBack(box.burn(holding!.id)); setBurning(false); setHolding(null); setStage("ash"); });
   const n = Math.min(12, Math.floor(box.inside / size)), old = box.matches.filter((m) => !m.lit);
-  return <div class="inside"><header class="wrap top"><button class="brand" onClick={leave} aria-label="Matchbox, home">Matchbox</button><button class="btn small yellow" onClick={open}>Open my own box</button></header>
+  return <div class="inside"><header class="wrap top"><button class="brand" onClick={leave} aria-label="Matchbox, home"><Logo /></button><button class="btn small yellow" onClick={open}>Open my own box</button></header>
     <main class="wrap room">
       <div class="pic-side">{holding ? <LiveMatch key={holding.id} m={holding} burning={burning} done={burnt} /> : <div class="tray" role="img" aria-label={`${n} matches in the box`}><div class="heads">{Array.from({ length: n }, (_, i) => <span class={i === n - 1 ? "next" : ""} key={i + "-" + size}><MatchArt /></span>)}{n === 0 && <p>No {usd(size)} matches left</p>}</div><div class="lip" /></div>}</div>
       <div class="talk">

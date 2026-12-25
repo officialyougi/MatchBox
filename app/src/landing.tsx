@@ -1,3 +1,4 @@
+import { Logo } from "./logo";
 import { h, Fragment } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { MatchArt, Label } from "./art";
@@ -64,7 +65,7 @@ export function Landing({ open, example, wasLit }: { open: () => void; example: 
 
 function Day({ open, example }: { open: () => void; example: () => void }) {
   return <>
-    <header class="wrap top"><span class="brand">Matchbox</span><button class="btn small yellow" onClick={open}>Open my box</button></header>
+    <header class="wrap top"><span class="brand"><Logo /></span><button class="btn small yellow" onClick={open}>Open my box</button></header>
     <main>
       <section class="wrap hero"><h1 tabIndex={-1}>Use it once. Burn it.</h1><p>Dodgy crypto site? Keep your real wallet in your pocket. Use a match instead: a tiny wallet with $5, $20 or $50 in it. If it's a scam, that's all they get.</p><div class="row"><button class="btn yellow" onClick={open}>Open my box</button><button class="btn ghost" onClick={example}>Let me play</button></div></section>
       <BadClick open={open} />

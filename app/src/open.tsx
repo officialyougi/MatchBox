@@ -1,3 +1,4 @@
+import { Logo } from "./logo";
 import { h, Fragment } from "preact"; import { useEffect, useState } from "preact/hooks"; import { bnbText, cents, MOST, type Real } from "./real"; import { SIZES } from "./box"; import { MatchArt } from "./art"; import { LiveMatch } from "./flame-match";
 const usd = (c: number) => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0 }), cut = (a: string) => a.slice(0, 6) + "…" + a.slice(-4), EXTRA = 15;
 const money = (s: string) => { const t = s.trim().replace(/^\$/, ""); return /^\d{1,6}(\.\d{0,2})?$/.test(t) ? Math.round(Number(t) * 100) : 0; };
@@ -10,7 +11,7 @@ export function Open({ box, run, leave }: { box: Real; run: Run; leave: () => vo
   const strike = async () => { setAsh(null); if (await go(() => box.strike(size), "Your match is lit")) setPanel(""); };
   const burn = async () => { let back = 0; const m = held; if (await run(async () => { back = await box.burn(); })) { setPanel(""); setAsh(back); setHeld(m); setBurning(true); } else setHeld(box.live); };
   const left = cents(box.usdt), n = Math.min(12, Math.floor(inside / size)), short = inside < size + EXTRA, copy = (t: string, d: string) => run(() => navigator.clipboard.writeText(t), d);
-  return <div class="inside"><header class="wrap top"><button class="brand" onClick={leave} aria-label="Matchbox, home">Matchbox</button><span class="small soft">{cut(box.me)}</span></header><main class="wrap room">
+  return <div class="inside"><header class="wrap top"><button class="brand" onClick={leave} aria-label="Matchbox, home"><Logo /></button><span class="small soft">{cut(box.me)}</span></header><main class="wrap room">
     <div class="pic-side">{held ? <LiveMatch key={held.n} m={{ id: held.n }} burning={burning} done={() => { setBurning(false); setHeld(null); }} /> : <div class="tray" role="img" aria-label={`${n} matches in the box`}><div class="heads">{Array.from({ length: n }, (_, i) => <span class={i === n - 1 ? "next" : ""} key={i + "-" + size}><MatchArt /></span>)}{n === 0 && <p>{inside ? `No ${usd(size)} matches left` : "Your box is empty"}</p>}</div><div class="lip" /></div>}</div>
     <div class="talk">
       {held && box.live ? <>
