@@ -1,5 +1,5 @@
 // The real box. Reads and moves real USDT on BNB Smart Chain through AnomaPay. There is no server of ours.
-import * as C from "./core"; import { decodeFunctionResult, encodeFunctionData, formatUnits, bytesToHex, isAddress, type Address, type Hex, type PrivateKeyAccount } from "viem";
+import * as C from "./core"; import { DOORWORDS } from "./signin/door"; import { decodeFunctionResult, encodeFunctionData, formatUnits, bytesToHex, isAddress, type Address, type Hex, type PrivateKeyAccount } from "viem";
 const API = "https://pay.v2.prod.heliax.app", FIND = "https://galileo.v2.prod.heliax.app", RPC = "https://bsc-dataseed.bnbchain.org";
 /** The most one box can hold, in cents. Small on purpose while Matchbox is new. */
 export const MOST = 6000;
@@ -10,10 +10,11 @@ export const cents = (v: bigint) => Number(v / 10n ** 16n), wei = (c: number) =>
 export interface Lit { n: number; size: number; at: number; done?: boolean }
 type Journal = { v: 1; next: number; matches: Lit[]; notes: C.Note[] };
 type Eth = { request(a: { method: string; params?: unknown[] }): Promise<any>; on?(e: string, f: () => void): void };
-export const provider = () => (window as any).ethereum as Eth | undefined;
+/** Your side is asked about here when your wallet has no node of its own. It is never the one asked about a match. */
+export const MYSIDE = "https://bsc-rpc.publicnode.com";
 
 export function explain(e: any): string {
-  if (e instanceof Say) return e.message; if (e?.code === 4001 || /user (rejected|denied)/i.test(String(e?.message))) return "You said no in your wallet. Nothing happened.";
+  if (e instanceof Say) return e.message; if (e?.signin) return DOORWORDS; if (e?.code === 4001 || /user (rejected|denied)/i.test(String(e?.message))) return "You said no in your wallet. Nothing happened.";
   const m = String(e?.message ?? ""); if (/insufficient funds/i.test(m)) return "Your wallet needs a little BNB for the network fee."; if (/451|region/i.test(m)) return "AnomaPay isn't available where you are, so Matchbox can't open here.";
   if (/^(AnomaPay|There isn't|No BNB|Nothing to|This kind)/.test(m)) return m; return "That didn't go through. Nothing was sent twice. Check your connection and try again.";
 }
@@ -24,10 +25,12 @@ export class Real {
   private constructor(readonly me: Address, private eth: Eth) {}
   get history() { return this.j.matches.filter((m) => m.done).slice(-6).reverse(); }
   get account(): PrivateKeyAccount { if (!this.live) throw new Say("No match is lit."); return this.kit.match(this.live.n); }
+  /** Four letters that name this box, without giving anything away. The same wallet must always show the same four. */
+  get mark() { return this.kit.match(1).address.slice(2, 6).toUpperCase(); }
   addressOf(n: number) { return this.kit.match(n).address; }
 
-  static async open(step: (s: string) => void): Promise<Real> {
-    const eth = provider(); if (!eth) throw new Say("No wallet found. Install MetaMask, then open this page again."); step("Waiting for your wallet");
+  static async open(step: (s: string) => void, eth: Eth): Promise<Real> {
+    step("Waiting for your wallet");
     const [a] = await eth.request({ method: "eth_requestAccounts" }) as Address[]; if (!a) throw new Say("Your wallet didn't share an account."); const r = new Real(low(a) as Address, eth); r.step = step;
     await r.network(); step("Talking to AnomaPay"); r.chain = C.readConfig(await r.api("/configuration/all")); r.tb = await C.TransferBuilder.init(r.chain.transferLogicVerifyingKey);
     const words = C.openingWords(r.me), sign = async () => await eth.request({ method: "personal_sign", params: [bytesToHex(new TextEncoder().encode(words)), r.me] }) as Hex;

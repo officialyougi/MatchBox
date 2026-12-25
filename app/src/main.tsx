@@ -4,19 +4,20 @@ import { Box, BoxError, SIZES, type Match } from "./box";
 import { MatchArt } from "./art";
 import { LiveMatch } from "./flame-match";
 import { Open } from "./open"; import { Real, explain } from "./real";
-import { Landing } from "./landing";
+import { Landing } from "./landing"; import { enter, returning, type Look } from "./signin/door"; import { MYSIDE } from "./real";
+const DOOR: Look = { chain: 56, rpc: MYSIDE, color: "#1c3ee0", dark: false, email: /[?&]email=1/.test(location.search) || returning, title: "Whose box is it?", line: "Pick how you want to get in." };
 const usd = (c: number) => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0 }), cut = (a: string) => a.slice(0, 6) + "…" + a.slice(-4);
 const MAIN = { total: "$48,210", count: "1,204" }; // example of what an ordinary wallet would show
 let box = new Box(24000);
 
 function App() {
-  const [view, setView] = useState<"land" | "example" | "box">("land"), [lit, setLit] = useState(false), [step, setStep] = useState(""), [toast, setToast] = useState(""), real = useRef<Real | null>(null);
+  const [view, setView] = useState<"land" | "example" | "box">("land"), [lit, setLit] = useState(false), [step, setStep] = useState(""), [toast, setToast] = useState(""), real = useRef<Real | null>(null), entering = useRef(false);
   useEffect(() => { scrollTo(0, 0); document.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true }); }, [view]);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(""), 7000); return () => clearTimeout(t); }, [toast]);
   useEffect(() => { if (!step) return; const f = (e: BeforeUnloadEvent) => e.preventDefault(); addEventListener("beforeunload", f); return () => removeEventListener("beforeunload", f); }, [!!step]);
   /** One thing at a time. Says what's happening, and says plainly when it doesn't work. */
   const run = async (f: () => Promise<unknown>, done?: string) => { if (step) return false; setToast(""); setStep("One moment"); try { await f(); if (done) setToast(done); return true; } catch (e) { console.warn("Matchbox:", (e as any)?.message ?? e); setToast(explain(e)); return false; } finally { setStep(""); } };
-  const open = () => run(async () => { real.current ??= await Real.open(setStep); (window as any).ethereum?.on?.("accountsChanged", () => location.reload()); setLit(true); setView("box"); });
+  const open = async () => { if (step || entering.current) return; let eth; if (!real.current) { entering.current = true; try { eth = await enter(DOOR); } catch (e: any) { if (!e?.closed) setToast(explain(e)); return; } finally { entering.current = false; } } return run(async () => { if (!real.current) { real.current = await Real.open(setStep, eth!); eth!.on?.("accountsChanged", () => location.reload()); if (DOOR.email) setTimeout(() => setToast(`This box is ${real.current!.mark}`), 300); } setLit(true); setView("box"); }); };
   return <>{view === "land" ? <Landing wasLit={lit} open={open} example={() => { setLit(true); setView("example"); }} /> : view === "box" && real.current ? <Open box={real.current} run={run} leave={() => setView("land")} /> : <Inside leave={() => setView("land")} open={open} />}
     {step && <div class="working" role="alertdialog" aria-modal="true" aria-label="Working"><div><span class="spark" aria-hidden="true"><MatchArt /></span><p role="status">{step}</p><p class="small">Keep this page open.</p></div></div>}
     <div role="status" aria-live="polite">{toast && <div class="toast" key={toast}>{toast}<button onClick={() => setToast("")} aria-label="Close">×</button></div>}</div></>;
