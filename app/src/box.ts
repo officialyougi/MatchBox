@@ -1,5 +1,5 @@
-// Practice engine. The rules a real Matchbox must keep, in memory. Amounts are whole cents.
-export const SIZES = [1000, 2000, 5000] as const;
+// The example box: the same rules as the real one, in memory. Amounts are whole cents.
+export const SIZES = [500, 2000, 5000] as const;
 export interface Match { id: number; addr: string; size: number; left: number; lit: boolean; spent: number; stolen: number }
 export class BoxError extends Error {}
 const need = (ok: unknown, m: string) => { if (!ok) throw new BoxError(m); };
@@ -9,7 +9,7 @@ export class Box {
   constructor(inside: number) { this.inside = inside; }
   /** Set sizes only. An odd amount would be a fingerprint. Every match gets a fresh address, never derived from another. */
   strike(size: number): Match {
-    need((SIZES as readonly number[]).includes(size), "Matches come in $10, $20 and $50.");
+    need((SIZES as readonly number[]).includes(size), "Matches come in $5, $20 and $50.");
     need(size <= this.inside, "There isn't enough in your box for that match.");
     need(!this.live, "Burn the match you're holding first.");
     this.inside -= size;

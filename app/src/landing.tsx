@@ -5,7 +5,7 @@ import { Bits, Flame, strikeSound } from "./fire";
 const calm = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 
-export function Landing({ open, wasLit }: { open: () => void; wasLit: boolean }) {
+export function Landing({ open, example, wasLit }: { open: () => void; example: () => void; wasLit: boolean }) {
   const [lit, setLit] = useState(wasLit), [dark, setDark] = useState(!wasLit), [sound, setSound] = useState(false), [burnt, setBurnt] = useState(0);
   const root = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null), stick = useRef<HTMLDivElement>(null), strip = useRef<HTMLDivElement>(null), day = useRef<HTMLDivElement>(null);
   const api = useRef<{ ignite(): void; auto(): void }>({ ignite() {}, auto() {} }), wantSound = useRef(false); wantSound.current = sound;
@@ -57,23 +57,26 @@ export function Landing({ open, wasLit }: { open: () => void; wasLit: boolean })
   return <div class={"land" + (lit ? " lit" : "") + (dark ? " dark" : "")} ref={root}>
     {dark && <main class="night" aria-hidden={lit}><div class="nightcopy"><h1 tabIndex={-1}>Right now, every site you connect to can see your whole wallet</h1><p class="hint">Drag the match across the strip.</p><div class="row"><button class="btn ghost" onClick={() => api.current.auto()}>Strike it for me</button><button class="btn ghost" aria-pressed={sound} onClick={() => setSound(!sound)}>{sound ? "Sound is on" : "Turn sound on"}</button></div></div>
       <div class="bigbox"><div class="strip" ref={strip} /><Label /></div></main>}
-    <div class="day" ref={day} aria-hidden={!lit}>{lit && <Day open={open} />}</div>
+    <div class="day" ref={day} aria-hidden={!lit}>{lit && <Day open={open} example={example} />}</div>
     <div class="stage" ref={stage} aria-hidden="true"><div class="stick" ref={stick}><MatchArt burnt={burnt} used={lit && burnt > 0} /></div></div>
   </div>;
 }
 
-function Day({ open }: { open: () => void }) {
+function Day({ open, example }: { open: () => void; example: () => void }) {
   return <>
-    <header class="wrap top"><span class="brand">Matchbox</span><button class="btn small yellow" onClick={open}>Open the box</button></header>
+    <header class="wrap top"><span class="brand">Matchbox</span><button class="btn small yellow" onClick={open}>Open my box</button></header>
     <main>
-      <section class="wrap hero"><h1 tabIndex={-1}>A wallet you use once</h1><p>Strike a fresh wallet with a little money in it. Use it on any crypto site. Then burn it. The site never sees your main wallet.</p><div class="row"><button class="btn yellow" onClick={open}>Open the box</button></div></section>
+      <section class="wrap hero"><h1 tabIndex={-1}>A wallet you use once</h1><p>Strike a fresh wallet with a little money in it. Use it on any crypto site. Then burn it. The site never sees your main wallet.</p><div class="row"><button class="btn yellow" onClick={open}>Open my box</button><button class="btn ghost" onClick={example}>See an example</button></div></section>
+      <BadClick open={open} />
       <Trace />
       <section class="yellowband"><div class="wrap"><h2 class="huge">Strike it, use it, burn it</h2><ol class="three">
-        <li><div class="pic"><MatchArt /></div><h3>Strike</h3><p>Pick a $10, $20 or $50 match. You get a brand new wallet, paid from your private box.</p></li>
+        <li><div class="pic"><MatchArt /></div><h3>Strike</h3><p>Pick a $5, $20 or $50 match. You get a brand new wallet, paid privately from your box, with a little BNB inside for fees.</p></li>
         <li><div class="pic lift"><MatchArt /></div><h3>Use</h3><p>Connect it to the site. If the site is a scam, it can only reach what's in the match.</p></li>
         <li><div class="pic"><MatchArt burnt={0.62} used /></div><h3>Burn</h3><p>What's left goes back in your box. The wallet is finished, and never used again.</p></li></ol></div></section>
-      <section class="wrap limits"><h2>What a match can't hide</h2><ul><li>If you sign in with your name or email, the site knows who you are.</li><li>Your internet address still shows, unless you hide it another way.</li><li>Privacy comes from the crowd. When few people use AnomaPay, a match is easier to guess, and moving money in and out quickly makes it easier still.</li><li>AnomaPay's proving service can see the details of a transfer while it works on it.</li></ul><p class="small">This is a practice version. It uses example money and hasn't been audited.</p></section>
-      <section class="redband"><div class="wrap end"><h2 class="huge">Your savings don't need to meet every website</h2><button class="btn yellow" onClick={open}>Open the box</button></div></section>
+      <section class="moments"><div class="wrap"><h2 class="huge">Light one when</h2><ul>{MOMENTS.map(([a, b]) => <li><b>{a}</b><span>{b}</span></li>)}</ul></div></section>
+      <section class="whiteband"><div class="wrap"><h2 class="huge">Your box, not ours</h2><div class="three own"><div><h3>Only you can open it</h3><p>Your wallet's signature is the key. We don't have a server, an account or a copy of anything.</p></div><div><h3>It follows you</h3><p>New laptop, lost phone? Sign with the same wallet and your box comes back with everything in it.</p></div><div><h3>It knows when to stop</h3><p>Matchbox checks AnomaPay's contracts every time you open it, never asks for unlimited access, and refuses a fee above 30 cents.</p></div></div></div></section>
+      <section class="wrap asks"><h2 class="huge">Fair questions</h2><div>{ASKS.map(([q, t]) => <details><summary>{q}</summary><p>{t}</p></details>)}</div></section>
+      <section class="redband"><div class="wrap end"><h2 class="huge">Your savings don't need to meet every website</h2><button class="btn yellow" onClick={open}>Open my box</button></div></section>
     </main></>;
 }
 
@@ -85,4 +88,25 @@ function Trace() {
       <div class={"trace bad" + (a ? " go" : "")}><h3>A normal throwaway</h3><div class="nodes"><div class="node"><b>Throwaway</b><span>$20</span></div><i class="line" /><div class="node far"><b>Your main wallet</b><span class="sum">$48,210</span><span>Every payment you've made</span></div></div>{a ? <p role="status">Found you in one step. You paid the throwaway from your own wallet, so they're linked for good.</p> : <button class="btn blue" onClick={() => setA(true)}>Look it up</button>}</div>
       <div class={"trace good" + (b ? " go" : "")}><h3>A match</h3><div class="nodes"><div class="node"><b>Match</b><span>$20</span></div><i class="line" /><div class="node far"><b>AnomaPay</b><span class="sum">?</span><span>Everyone's private money</span></div></div>{b ? <p role="status">The trail stops at AnomaPay. It could have come from anyone who keeps money there.</p> : <button class="btn blue" onClick={() => setB(true)}>Look it up</button>}</div>
     </div><p class="small soft">Example wallets and amounts.</p></div></section>;
+}
+
+const MOMENTS = [["a site promises something free", "Claim it with a match. If it's a trap, it catches $5."], ["a friend sends you a link", "You trust them. You don't have to trust the link."], ["everyone's rushing into something new", "Try it with $20 before it gets anywhere near your savings."], ["you'd rather not be watched", "Strangers can read a wallet like a bank statement. A match has no history to read."]];
+const ASKS = [
+  ["Can't I just make a new wallet myself?", "You can, but you have to put money in it, and that payment ties it to your main wallet for good. A match gets its money through AnomaPay, so there's no public payment from you to it."],
+  ["How much can I put in?", "Up to $60 a box. Matchbox is new and hasn't been audited, so the limit is there to protect you. Only put in what you could afford to lose."],
+  ["What does it cost?", "Putting money in is free, apart from one small network fee. Lighting a match takes about 15 cents or less from your box, and part of that is BNB the match uses for its own fees. Matchbox adds nothing on top."],
+  ["Will it work on any site?", "On any site that works with BNB Smart Chain wallets. Add the match to MetaMask with its own key, then connect it like any other account."],
+  ["What if I lose my phone or laptop?", "Your box opens with your wallet's signature. Sign in with the same wallet on another device and your money is there. If you lose that wallet, you lose the box too, so keep its recovery phrase safe."],
+  ["Does a match make me invisible?", "No. If you type your name or email into a site, it knows you. Your internet address still shows. And privacy comes from the crowd: AnomaPay is young, so amounts and timing can still give you away. Leaving a day between filling your box and lighting a match helps."],
+  ["Who can see what I'm doing?", "Not us, because there's no Matchbox server. AnomaPay's service sees the details of a transfer while it works on it, and which private transfers are yours when it finds your box."]];
+const FULL = 48210;
+/** The reason for the product, felt rather than read. Example wallet, example site. */
+function BadClick({ open }: { open: () => void }) {
+  const [who, setWho] = useState<"" | "main" | "match">(""), [n, setN] = useState(FULL), [over, setOver] = useState(false), raf = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(raf.current), []);
+  const go = (w: "main" | "match") => { cancelAnimationFrame(raf.current); setWho(w); setOver(false); const from = w === "main" ? FULL : 20, t0 = performance.now(), T = calm() ? 1 : w === "main" ? 1500 : 500; const f = (t: number) => { const p = clamp((t - t0) / T), e = 1 - (1 - p) ** 3; setN(Math.round(from * (1 - e))); if (p < 1) raf.current = requestAnimationFrame(f); else setOver(true); }; setN(from); raf.current = requestAnimationFrame(f); };
+  const m = who === "match";
+  return <section class={"bad-click " + who}><div class="wrap"><div class="shop"><h2 class="huge">One bad click</h2><p class="lead">This site says it's giving away free pictures. It's lying. Connect to it and see what happens.</p>
+      <div class="popup"><b>Free Mint Party</b><span>Connect a wallet to claim</span><div class="row"><button class="btn red" onClick={() => go("main")}>Connect my main wallet</button><button class="btn yellow" onClick={() => go("match")}>Connect a match</button></div></div></div>
+    <div class="till" role="status"><span>{who === "" ? "In your main wallet" : m ? "In the match" : "In your main wallet"}</span><b class="cash">${n.toLocaleString("en-US")}</b>{over ? (m ? <p>It got $20. Your main wallet still has <strong>$48,210</strong>, and the site never knew it was there.</p> : <p>All of it, in one approval. Nobody can reverse it. Now try it with a match.</p>) : <p>{who ? "Going…" : "An example wallet. Yours could be any size."}</p>}{over && m && <button class="btn blue" onClick={open}>Open my box</button>}</div></div></section>;
 }

@@ -33,7 +33,7 @@ The link between a main wallet and a throwaway is the payment that funds it. Ano
 - AnomaPay's services see the details of a transfer while proving it, and which private transfers are yours when finding your box.
 - To use a match on a website today, you add its key to a wallet app.
 - AnomaPay blocks some countries.
-- There has been no outside audit.
+- A box holds up to $60. There has been no outside audit.
 
 ## Run it
 
