@@ -19,6 +19,12 @@ export function explain(e: any): string {
   if (/^(AnomaPay|There isn't|No BNB|Nothing to|This kind)/.test(m)) return m; return "That didn't go through. Nothing was sent twice. Check your connection and try again.";
 }
 
+/** Asked before anything else, so nobody connects a wallet only to find the door shut. */
+export async function ready(): Promise<void> {
+  let r: Response; try { r = await within(fetch(API + "/configuration/all", { credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store" }), 20000); } catch { throw new Say("AnomaPay isn't answering right now. Try again in a few minutes."); }
+  if (r.status === 451) throw new Say("AnomaPay isn't available where you are, so you can't open a box here. You can still see an example."); if (!r.ok) throw new Say("AnomaPay is having a moment. Try again in a few minutes."); C.readConfig(await r.json());
+}
+
 export class Real {
   inside = 0n; live: Lit | null = null; usdt = 0n; bnb = 0n; main = { usdt: 0n, bnb: 0n }; stale = false; step: (s: string) => void = () => {};
   private j: Journal = { v: 1, next: 1, matches: [], notes: [] }; private chain!: C.Chain; private tb!: C.TransferBuilder; private kit!: C.Kit;
@@ -88,8 +94,8 @@ export class Real {
     if (await this.read("me", C.USDT, "allowance", [this.me, C.PERMIT2]) < amount) { if (this.main.bnb < 10n ** 13n) throw new Say("Your wallet needs a little BNB for one network fee. A few cents is plenty."); this.step(`1 of 2. In your wallet, allow exactly ${c / 100} USDT. If it says unlimited, say no.`); await this.mined("me", await this.eth.request({ method: "eth_sendTransaction", params: [{ from: this.me, to: C.USDT, value: "0x0", data: encodeFunctionData({ abi: C.ABI, functionName: "approve", args: [C.PERMIT2, amount] }) }] })); }
     const d = C.draftDeposit(this.tb, this.kit, this.me, amount); this.step("2 of 2. Sign in your wallet to put it in your box"); const sig = await this.eth.request({ method: "eth_signTypedData_v4", params: [this.me, JSON.stringify(d.typed)] }) as Hex; await this.put(d, sig, "Putting your money in. About 20 seconds.");
   }
-  private async out(to: Address, give: (fee: bigint) => bigint, bnb: bigint | null, why: string, before?: (s: C.Strike) => Promise<void>) {
-    this.step("Asking AnomaPay for the price"); const s = await C.settleFee((p) => this.quote(p), (fee) => C.draftSpend(this.tb, this.kit, this.chain, this.notes, to, give(fee), fee, bnb)); await before?.(s); const used = s.params.resources.flatMap((r: any) => r.consumed?.witnessData?.TokenTransferPersistent ? [r.consumed.resource] : []).map((n: any) => C.noteId(this.kit, n)), left = C.change(this.kit, s.params);
+  private async out(to: Address, give: (fee: bigint) => bigint, bnb: bigint | null, why: string, before?: (s: C.Strike) => Promise<void>, cap = C.FEE_CAP) {
+    this.step("Asking AnomaPay for the price"); const s = await C.settleFee((p) => this.quote(p), (fee) => C.draftSpend(this.tb, this.kit, this.chain, this.notes, to, give(fee), fee, bnb, cap), cap); await before?.(s); const used = s.params.resources.flatMap((r: any) => r.consumed?.witnessData?.TokenTransferPersistent ? [r.consumed.resource] : []).map((n: any) => C.noteId(this.kit, n)), left = C.change(this.kit, s.params);
     await this.send(s.params, why); used.forEach((x: string) => this.gone.add(x)); this.j.notes = [...this.j.notes.filter((n) => !used.includes(C.noteId(this.kit, n))), ...left]; await this.save(); return s;
   }
   async strike(size: number) {
@@ -112,7 +118,7 @@ export class Real {
     this.j.matches = this.j.matches.map((x) => x.n === m.n ? { ...x, done: true } : x); await this.save(); this.live = null; this.usdt = this.bnb = 0n; return back;
   }
   /** Everything out of the box, to the wallet that opened it. */
-  async empty(): Promise<number> { await this.mine(); const all = this.inside, s = await this.out(this.me, (fee) => all - fee, null, "Taking your money out. About 20 seconds."); await this.sync(); return cents(s.toMatch); }
+  async empty(): Promise<number> { await this.mine(); const all = this.inside, s = await this.out(this.me, (fee) => all - fee, null, "Taking your money out. About 20 seconds.", async (s) => { if (s.fee > C.FEE_CAP && !confirm(`AnomaPay is charging $${(cents(s.fee) / 100).toFixed(2)} right now, more than usual. Take your money out anyway?`)) throw new Say("Nothing moved. Your money is still in your box."); }, C.EXIT_CAP); await this.sync(); return cents(s.toMatch); }
   /** For using the match in another wallet app. Shown once, on request, never stored. */
   secret(): Hex { if (!this.live) throw new Say("No match is lit."); return this.kit.secret(this.live.n); }
 }

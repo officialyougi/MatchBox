@@ -56,11 +56,14 @@ export function draftDeposit(tb: TransferBuilder, kit: Kit, wallet: Address, amo
     message: { permitted: { token: USDT, amount: amount.toString() }, spender: EXPECT.forwarderAddress, nonce: BigInt(bytesToHex(nonce)).toString(), deadline: String(deadline), witness: { actionTreeRoot: root } } };
   return { note: m.createdResource.encode(), typed, finish: (sig: Hex) => { const s = hexToBytes(sig); if (s.length !== 65) throw new Error("MetaMask sent an unusual signature"); if (s[64] < 27) s[64] += 27; return tb.buildMintParameters(m, { deadline, nonce: b64(nonce), signature: b64(s) }, wallet, USDT, kit.keys); } };
 }
+const tooDear = (cap: bigint) => `AnomaPay's fee is higher than our limit of $${(Number(cap / 10n ** 16n) / 100).toFixed(2)}`;
+/** Leaving must never be blocked by a busy day, so taking money out may cost more, and the owner is asked first. */
+export const EXIT_CAP = usd(2);
 export type Strike = { params: any; toMatch: bigint; fee: bigint; gas: bigint };
 /** Pay `give` to `to`. For a match, also swap a small slice into BNB for `to`. The rest comes back to the box as change. */
-export function draftSpend(tb: TransferBuilder, kit: Kit, chain: Chain, notes: Note[], to: Address, give: bigint, fee: bigint, minBnb: bigint | null): Strike {
+export function draftSpend(tb: TransferBuilder, kit: Kit, chain: Chain, notes: Note[], to: Address, give: bigint, fee: bigint, minBnb: bigint | null, cap = FEE_CAP): Strike {
   const gas = minBnb === null ? 0n : GAS, left = give;
-  if (fee < 0n || fee > FEE_CAP) throw new Error("AnomaPay's fee is higher than our limit of $0.30"); if (give <= 0n || give + gas + fee > total(notes)) throw new Error("There isn't enough in your box for that."); if (minBnb !== null && minBnb <= 0n) throw new Error("No BNB price right now. Try again.");
+  if (fee < 0n || fee > cap) throw new Error(tooDear(cap)); if (give <= 0n || give + gas + fee > total(notes)) throw new Error("There isn't enough in your box for that."); if (minBnb !== null && minBnb <= 0n) throw new Error("No BNB price right now. Try again.");
   const d = new ParametersDraftResolver(tb, getUserPublicKeysFromKeyring(kit.keys), kit.keys.nullifierKeyPair.nk, chain);
   d.addReceiver({ type: "EvmAddress", address: to, quantity: left, token: chain.token });
   if (gas) d.addReceiver({ type: "EvmAddress", address: EXPECT.genericCallForwarderAddress, quantity: gas, token: chain.token });
@@ -70,9 +73,9 @@ export function draftSpend(tb: TransferBuilder, kit: Kit, chain: Chain, notes: N
   return { params: new PayloadBuilder(r).withAuthorization(kit.keys.authorityKeyPair.privateKey).build(), toMatch: left, fee, gas };
 }
 /** Ask for the price until the fee inside the payment covers what AnomaPay wants. */
-export async function settleFee(quote: (p: any) => Promise<bigint>, draft: (fee: bigint) => Strike): Promise<Strike> {
+export async function settleFee(quote: (p: any) => Promise<bigint>, draft: (fee: bigint) => Strike, cap = FEE_CAP): Promise<Strike> {
   let fee = FEE_START;
-  for (let i = 0; i < 5; i++) { const s = draft(fee), want = await quote(s.params); if (want < 0n || want > FEE_CAP) throw new Error("AnomaPay's fee is higher than our limit of $0.30"); if (fee >= want && fee <= want * 3n / 2n + usd(0.01)) return s; fee = want + want / 10n + 1n; if (fee > FEE_CAP) fee = FEE_CAP; }
+  for (let i = 0; i < 5; i++) { const s = draft(fee), want = await quote(s.params); if (want < 0n || want > cap) throw new Error(tooDear(cap)); if (fee >= want && fee <= want * 3n / 2n + usd(0.01)) return s; fee = want + want / 10n + 1n; if (fee > cap) fee = cap; }
   throw new Error("AnomaPay's fee kept changing. Try again.");
 }
 export const wire = (p: any) => ({ ...p, resources: p.resources.map((r: any) => Object.fromEntries(Object.entries(r).map(([k, v]: any) => [k, { ...v, resource: Object.fromEntries(Object.entries(v.resource).map(([n, x]) => [n.replace(/[A-Z]/g, (l) => "_" + l.toLowerCase()), x])) }]))) });

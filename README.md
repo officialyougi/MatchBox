@@ -24,7 +24,7 @@ The link between a main wallet and a throwaway is the payment that funds it. Ano
 
 - The box opens with a signature from your own wallet, so the same wallet finds it again on any device. There is no server, account or seed phrase.
 - AnomaPay's contract addresses are pinned. If they change, Matchbox stops.
-- It asks for the exact amount, never unlimited access, and refuses a fee above $0.30.
+- It asks for the exact amount, never unlimited access, and refuses a fee above $0.30. Taking your money out can cost more on a busy day, up to $2, and it asks you first.
 - Your main wallet is only looked up through your wallet's own node, and a match only through a public node.
 - Notes on this device are encrypted with a key only your signature can make.
 - One HTML file. Its security policy lets only that exact script run.
