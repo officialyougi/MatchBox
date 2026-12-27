@@ -22,7 +22,7 @@ export function explain(e: any): string {
 /** Asked before anything else, so nobody connects a wallet only to find the door shut. */
 export async function ready(): Promise<void> {
   let r: Response; try { r = await within(fetch(API + "/configuration/all", { credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store" }), 20000); } catch { throw new Say("AnomaPay isn't answering right now. Try again in a few minutes."); }
-  if (r.status === 451) throw new Say("AnomaPay isn't available where you are, so you can't open a box here. You can still see an example."); if (!r.ok) throw new Say("AnomaPay is having a moment. Try again in a few minutes."); C.readConfig(await r.json());
+  if (r.status === 451) throw new Say("AnomaPay isn't available where you are, so you can't open a box here. You can still press Let me play."); if (!r.ok) throw new Say("AnomaPay is having a moment. Try again in a few minutes."); C.readConfig(await r.json());
 }
 
 export class Real {
