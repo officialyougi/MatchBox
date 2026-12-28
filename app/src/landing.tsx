@@ -94,9 +94,10 @@ const MOMENTS = [["it says FREE in capital letters", "It is never free. Bring a 
 const ASKS = [
   ["Can't I just make a spare wallet?", "You can. But you have to put money in it, and that payment points straight back to you. A match gets paid from a shared pot, so it doesn't."],
   ["What does it cost?", "About 15 cents to light a match. Filling your box is free, apart from one tiny network fee. We don't take a cut."],
+  ["Do I need a crypto wallet?", "No. Sign in with your email, then send a little BNB from Binance or any app. To use a match on another site, you'll add that one match to a wallet app."],
   ["How much can I put in?", "Up to $60. Matchbox is new, so the limit keeps any mistake small. Only put in what you could afford to lose."],
-  ["Who's holding my money?", "Not us. Your box only opens with your own wallet, and we don't have a server or a spare key. The private pot is run by AnomaPay."],
-  ["What if I lose my phone?", "Sign in with the same wallet on a new one and your box is there. Lose that wallet and the box goes with it, so look after its recovery phrase."],
+  ["Who's holding my money?", "Not us. Your box opens with your sign-in, and we don't have a server or a spare key. If you use email, the key sits with Privy, the sign-in service. The private pot is run by AnomaPay."],
+  ["What if I lose my phone?", "Sign in with the same email or wallet on a new one and your box is there. Lose that email or wallet and the box goes with it, so look after it."],
   ["Where can I use it?", "Any site that takes BNB Smart Chain wallets. Pop the match into MetaMask and connect it like normal."],
   ["So I'm invisible?", "Not quite. Type in your name and the site knows your name. Your internet address still shows. And the pot is young, so matching amounts and times can give you away. Fill your box a day early and it gets harder to spot you. AnomaPay itself can see the payments it handles for you."]];
 const FULL = 48210;

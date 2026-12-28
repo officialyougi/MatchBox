@@ -1,5 +1,5 @@
 // The front door. Email or Google for anyone, or the crypto wallet you already have.
-export type Eth = { request(a: { method: string; params?: unknown[] }): Promise<any>; on?(e: string, f: () => void): void };
+export type Eth = { request(a: { method: string; params?: unknown[] }): Promise<any>; on?(e: string, f: () => void): void; who?: string };
 type Way = { chain: number; rpc: string; color: string; dark: boolean };
 type Kit = { email(w: Way, returning: boolean, open: () => void): Promise<Eth>; phone(w: Way, open: () => void): Promise<Eth>; out(w: Way): Promise<void> };
 export type Look = Way & { title: string; line: string; email: boolean };
@@ -27,8 +27,9 @@ function hold(): () => void {
   const s = document.createElement("i"), h = document.createElement("h2"); h.textContent = "One moment…"; h.setAttribute("role", "status"); d.append(s, h); if (fresh) { document.body.append(d); d.showModal(); } return () => { if (d!.open) d!.close(); };
 }
 const slow = (x: any) => { if (x?.closed || x?.code === 4001) throw x; console.warn("Sign-in:", x?.message ?? x); throw Object.assign(new Error("signin"), { signin: true }); };
-export async function enter(l: Look): Promise<Eth> {
-  let pick: "email" | "wallet" | "phone" = !l.email ? own() ? "wallet" : "phone" : returning || byEmail() ? "email" : await ask(l);
+/** `how` skips the question when the page has already asked it. */
+export async function enter(l: Look, how?: "email" | "wallet"): Promise<Eth> {
+  let pick: "email" | "wallet" | "phone" = how === "email" ? "email" : how === "wallet" || !l.email ? own() ? "wallet" : "phone" : returning || byEmail() ? "email" : await ask(l);
   if (pick === "wallet") return own()!;
   const done = hold(); try {
     const kit = await load(); if (pick === "phone") return await kit.phone(l, done);

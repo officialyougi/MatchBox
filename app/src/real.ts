@@ -9,7 +9,7 @@ const within = <T,>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<n
 export const cents = (v: bigint) => Number(v / 10n ** 16n), wei = (c: number) => BigInt(c) * 10n ** 16n;
 export interface Lit { n: number; size: number; at: number; done?: boolean }
 type Journal = { v: 1; next: number; matches: Lit[]; notes: C.Note[] };
-type Eth = { request(a: { method: string; params?: unknown[] }): Promise<any>; on?(e: string, f: () => void): void };
+type Eth = { request(a: { method: string; params?: unknown[] }): Promise<any>; on?(e: string, f: () => void): void; who?: string };
 /** Your side is asked about here when your wallet has no node of its own. It is never the one asked about a match. */
 export const MYSIDE = "https://bsc-rpc.publicnode.com";
 
@@ -29,6 +29,9 @@ export class Real {
   inside = 0n; live: Lit | null = null; usdt = 0n; bnb = 0n; main = { usdt: 0n, bnb: 0n }; stale = false; step: (s: string) => void = () => {};
   private j: Journal = { v: 1, next: 1, matches: [], notes: [] }; private chain!: C.Chain; private tb!: C.TransferBuilder; private kit!: C.Kit;
   private constructor(readonly me: Address, private eth: Eth) {}
+  /** Signed in with email. Their wallet lives behind the sign-in, so we do the wallet chores for them. */
+  get who() { return this.eth.who; }
+  private get mail() { return !!this.eth.who; }
   get history() { return this.j.matches.filter((m) => m.done).slice(-6).reverse(); }
   get account(): PrivateKeyAccount { if (!this.live) throw new Say("No match is lit."); return this.kit.match(this.live.n); }
   /** Four letters that name this box, without giving anything away. The same wallet must always show the same four. */
@@ -36,12 +39,12 @@ export class Real {
   addressOf(n: number) { return this.kit.match(n).address; }
 
   static async open(step: (s: string) => void, eth: Eth): Promise<Real> {
-    step("Waiting for your wallet");
+    step(eth.who ? "Opening your box" : "Waiting for your wallet");
     const [a] = await eth.request({ method: "eth_requestAccounts" }) as Address[]; if (!a) throw new Say("Your wallet didn't share an account."); const r = new Real(low(a) as Address, eth); r.step = step;
     await r.network(); step("Talking to AnomaPay"); r.chain = C.readConfig(await r.api("/configuration/all")); r.tb = await C.TransferBuilder.init(r.chain.transferLogicVerifyingKey);
     const words = C.openingWords(r.me), sign = async () => await eth.request({ method: "personal_sign", params: [bytesToHex(new TextEncoder().encode(words)), r.me] }) as Hex;
-    step("Sign in your wallet to open your box. It's free and moves nothing."); const one = await sign(), known = r.stored(); r.kit = C.kitFrom(one, r.me);
-    if (!known) { step("Once more, to be sure your wallet can always open it again"); const two = await sign(); if (one.slice(0, 130) !== two.slice(0, 130)) throw new Say("This wallet signs differently every time, so it couldn't open your box again. Use an ordinary MetaMask account."); }
+    step(eth.who ? "Opening your box" : "Sign in your wallet to open your box. It's free and moves nothing."); const one = await sign(), known = r.stored(); r.kit = C.kitFrom(one, r.me);
+    if (!known) { if (!eth.who) step("Once more, to be sure your wallet can always open it again"); const two = await sign(); if (one.slice(0, 130) !== two.slice(0, 130)) throw new Say("This wallet signs differently every time, so it couldn't open your box again. Use an ordinary MetaMask account."); }
     await r.load(); step("Looking for your money"); await r.sync(); return r;
   }
   private async network() {
@@ -89,10 +92,26 @@ export class Real {
   }
   private async quote(p: any): Promise<bigint> { for (let i = 0; ; i++) try { const f = await this.api("/transactions/bsc/estimate-fee", { feeToken: C.USDT.toLowerCase(), transaction: C.wire(p) }); if (f.token?.decimals !== 18) throw new Say("AnomaPay sent an unexpected price."); return BigInt(f.baseFee) + BigInt(f.percentageFee); } catch (e) { if (i >= 5 || e instanceof Say) throw e; await wait(5000); } }
   private async put(tb: { typed: any; note: C.Note; finish(s: Hex): any }, sig: Hex, why: string) { const p = tb.finish(sig); await this.send(p, why); this.j.notes = [...this.j.notes, tb.note]; await this.save(); await this.sync(); }
+  /** What the email wallet needs in BNB for its own few transactions. */
+  private async chores() { return BigInt(await this.rpc("me", "eth_gasPrice", [])) * 12n / 10n * 300_000n; }
+  private async bnbFor(usdt: bigint): Promise<bigint> { return (await this.read("me", C.ROUTER, "getAmountsIn", [usdt, [C.WBNB, C.USDT]]) as bigint[])[0]; }
+  /** How much an email wallet could put in right now, in cents. BNB counts too, because we swap it. */
+  async ready(): Promise<number> { await this.look(); const spare = this.main.bnb - await this.chores(); if (spare <= 0n) return 0; let more = 0n; if (spare > 10n ** 14n) more = (await this.read("me", C.ROUTER, "getAmountsOut", [spare, [C.WBNB, C.USDT]]) as bigint[])[1] * 98n / 100n; return cents(this.main.usdt + more); }
+  /** Turns just enough BNB into USDT. The router sends back whatever it doesn't use. */
+  private async swapIn(short: bigint) {
+    const cost = await this.bnbFor(short), value = cost * 101n / 100n; if (this.main.bnb < value + await this.chores()) throw new Say("There isn't enough here for that yet. Send a little more, or choose a smaller amount.");
+    this.step("Turning your BNB into USDT"); await this.mined("me", await this.eth.request({ method: "eth_sendTransaction", params: [{ from: this.me, to: C.ROUTER, value: "0x" + value.toString(16), data: encodeFunctionData({ abi: C.ABI, functionName: "swapETHForExactTokens", args: [short, [C.WBNB, C.USDT], this.me, BigInt(Math.floor(Date.now() / 1000) + 600)] }) }] })); await this.look();
+  }
+  /** Sends whatever is left in the email wallet itself somewhere else, so nothing is stranded there. */
+  async clear(to: string) {
+    if (!isAddress(to)) throw new Say("That address isn't right. Copy it again rather than typing it."); if (low(to) === this.me) throw new Say("That's this same wallet. Use an address from another app."); await this.look(); const tx = async (t: object) => this.mined("me", await this.eth.request({ method: "eth_sendTransaction", params: [{ from: this.me, ...t }] }));
+    if (this.main.usdt >= C.usd(0.01)) { if (this.main.bnb < await this.chores()) throw new Say("It needs a few cents of BNB to pay the network. Send a little BNB here first."); this.step("Sending your USDT"); await tx({ to: C.USDT, value: "0x0", data: encodeFunctionData({ abi: C.ABI, functionName: "transfer", args: [to, this.main.usdt] }) }); await this.look(); }
+    const price = BigInt(await this.rpc("me", "eth_gasPrice", [])), left = this.main.bnb - price * 13n / 10n * 60_000n; if (left > 10n ** 14n) { this.step("Sending your BNB"); await tx({ to, value: "0x" + left.toString(16) }); } await this.look();
+  }
   async fill(c: number) {
-    const amount = wei(c); await this.mine(); await this.look(); if (!Number.isSafeInteger(c) || c < 100) throw new Say("Put in at least $1."); if (cents(this.inside) + c > MOST) throw new Say(`A box holds up to $${MOST / 100}. You can add $${Math.max(0, (MOST - cents(this.inside)) / 100).toFixed(2)} more.`); if (this.main.usdt < amount) throw new Say(`Your wallet has $${(cents(this.main.usdt) / 100).toFixed(2)} in USDT on BNB Smart Chain.`);
-    if (await this.read("me", C.USDT, "allowance", [this.me, C.PERMIT2]) < amount) { if (this.main.bnb < 10n ** 13n) throw new Say("Your wallet needs a little BNB for one network fee. A few cents is plenty."); this.step(`1 of 2. In your wallet, allow exactly ${c / 100} USDT. If it says unlimited, say no.`); await this.mined("me", await this.eth.request({ method: "eth_sendTransaction", params: [{ from: this.me, to: C.USDT, value: "0x0", data: encodeFunctionData({ abi: C.ABI, functionName: "approve", args: [C.PERMIT2, amount] }) }] })); }
-    const d = C.draftDeposit(this.tb, this.kit, this.me, amount); this.step("2 of 2. Sign in your wallet to put it in your box"); const sig = await this.eth.request({ method: "eth_signTypedData_v4", params: [this.me, JSON.stringify(d.typed)] }) as Hex; await this.put(d, sig, "Putting your money in. About 20 seconds.");
+    const amount = wei(c); await this.mine(); await this.look(); if (!Number.isSafeInteger(c) || c < 100) throw new Say("Put in at least $1."); if (cents(this.inside) + c > MOST) throw new Say(`A box holds up to $${MOST / 100}. You can add $${Math.max(0, (MOST - cents(this.inside)) / 100).toFixed(2)} more.`); if (this.mail && this.main.usdt < amount) await this.swapIn(amount - this.main.usdt); if (this.main.usdt < amount) throw new Say(`Your wallet has $${(cents(this.main.usdt) / 100).toFixed(2)} in USDT on BNB Smart Chain.`);
+    if (await this.read("me", C.USDT, "allowance", [this.me, C.PERMIT2]) < amount) { if (this.main.bnb < 10n ** 13n) throw new Say("Your wallet needs a little BNB for one network fee. A few cents is plenty."); this.step(this.mail ? "Getting your money ready" : `1 of 2. In your wallet, allow exactly ${c / 100} USDT. If it says unlimited, say no.`); await this.mined("me", await this.eth.request({ method: "eth_sendTransaction", params: [{ from: this.me, to: C.USDT, value: "0x0", data: encodeFunctionData({ abi: C.ABI, functionName: "approve", args: [C.PERMIT2, amount] }) }] })); }
+    const d = C.draftDeposit(this.tb, this.kit, this.me, amount); this.step(this.mail ? "Getting your money ready" : "2 of 2. Sign in your wallet to put it in your box"); const sig = await this.eth.request({ method: "eth_signTypedData_v4", params: [this.me, JSON.stringify(d.typed)] }) as Hex; await this.put(d, sig, "Putting your money in. About 20 seconds.");
   }
   private async out(to: Address, give: (fee: bigint) => bigint, bnb: bigint | null, why: string, before?: (s: C.Strike) => Promise<void>, cap = C.FEE_CAP) {
     this.step("Asking AnomaPay for the price"); const s = await C.settleFee((p) => this.quote(p), (fee) => C.draftSpend(this.tb, this.kit, this.chain, this.notes, to, give(fee), fee, bnb, cap), cap); await before?.(s); const used = s.params.resources.flatMap((r: any) => r.consumed?.witnessData?.TokenTransferPersistent ? [r.consumed.resource] : []).map((n: any) => C.noteId(this.kit, n)), left = C.change(this.kit, s.params);
@@ -117,8 +136,8 @@ export class Real {
     if (this.usdt >= C.usd(0.05)) { const v = this.usdt, a = this.account; if (await this.read("match", C.USDT, "allowance", [a.address, C.PERMIT2]) < v) await this.fromMatch(C.USDT, encodeFunctionData({ abi: C.ABI, functionName: "approve", args: [C.PERMIT2, v] }), "Getting what's left out of the match"); const d = C.draftDeposit(this.tb, this.kit, a.address, v); await this.put(d, await a.signTypedData(d.typed as any), "Putting it back in your box. About 20 seconds."); back = cents(v); }
     this.j.matches = this.j.matches.map((x) => x.n === m.n ? { ...x, done: true } : x); await this.save(); this.live = null; this.usdt = this.bnb = 0n; return back;
   }
-  /** Everything out of the box, to the wallet that opened it. */
-  async empty(): Promise<number> { await this.mine(); const all = this.inside, s = await this.out(this.me, (fee) => all - fee, null, "Taking your money out. About 20 seconds.", async (s) => { if (s.fee > C.FEE_CAP && !confirm(`AnomaPay is charging $${(cents(s.fee) / 100).toFixed(2)} right now, more than usual. Take your money out anyway?`)) throw new Say("Nothing moved. Your money is still in your box."); }, C.EXIT_CAP); await this.sync(); return cents(s.toMatch); }
+  /** Everything out of the box, to the wallet that opened it or to an address they give. */
+  async empty(to: string = this.me): Promise<number> { await this.mine(); if (!isAddress(to)) throw new Say("That address isn't right. Copy it again rather than typing it."); const all = this.inside, s = await this.out(to as Address, (fee) => all - fee, null, "Taking your money out. About 20 seconds.", async (s) => { if (s.fee > C.FEE_CAP && !confirm(`AnomaPay is charging $${(cents(s.fee) / 100).toFixed(2)} right now, more than usual. Take your money out anyway?`)) throw new Say("Nothing moved. Your money is still in your box."); }, C.EXIT_CAP); await this.sync(); return cents(s.toMatch); }
   /** For using the match in another wallet app. Shown once, on request, never stored. */
   secret(): Hex { if (!this.live) throw new Say("No match is lit."); return this.kit.secret(this.live.n); }
 }
